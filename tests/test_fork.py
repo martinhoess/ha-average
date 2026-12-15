@@ -195,7 +195,9 @@ async def test_no_valid_source_raises_issue_after_delay(
     assert issues.async_get_issue(DOMAIN, issue_id) is None
 
     await _tick(hass, freezer, 11)
-    assert issues.async_get_issue(DOMAIN, issue_id) is not None
+    issue = issues.async_get_issue(DOMAIN, issue_id)
+    assert issue is not None
+    assert issue.config_entry_id == entry.entry_id
 
     _set(hass, {"sensor.a": "19"})
     await hass.async_block_till_done()
