@@ -10,8 +10,8 @@ from unittest.mock import patch
 import pytest
 from homeassistant.const import CONF_NAME
 from homeassistant.setup import async_setup_component
-from pytest_homeassistant_custom_component.common import async_fire_time_changed
-from pytest_homeassistant_custom_component.components.recorder.common import (
+from pytest_homeassistant.common import async_fire_time_changed
+from pytest_homeassistant.components.recorder.common import (
     async_wait_recording_done,
 )
 from voluptuous import Invalid

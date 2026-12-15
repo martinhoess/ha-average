@@ -31,7 +31,7 @@ from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers.template import Template
 from homeassistant.setup import async_setup_component
 from homeassistant.util.unit_system import TEMPERATURE_UNITS
-from pytest_homeassistant_custom_component.common import assert_setup_component
+from pytest_homeassistant.common import assert_setup_component
 from voluptuous import Invalid
 
 from custom_components.average.const import (
