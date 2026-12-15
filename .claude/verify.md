@@ -2,8 +2,9 @@
 
 Fork von `Limych/ha-average`, Home-Assistant-Custom-Integration `average`.
 Remotes: `upstream` (Limych), `origin` (martinhoess/ha-average).
-Zielzustand: der Fork-Stand liegt als genau ein Commit auf dem Upstream-Tag `2.4.0` auf `main`. Gearbeitet wird
-auf `feat/…`/`fix/…`, gefaltet wird nach dem Live-Beleg.
+Zielzustand: `main` besteht aus dem Upstream-Tag `2.4.0` und den Fork-Commits darauf, je Release mindestens einer
+(`git log --oneline 2.4.0..main`). Gearbeitet wird auf `feat/…`/`fix/…`, nach `main` geht es per Fast-Forward.
+Gepushte Commits werden nicht mehr gefaltet.
 
 ## Test
 
