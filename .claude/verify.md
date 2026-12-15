@@ -33,6 +33,9 @@ Mindestversion in `hacs.json` ist 2026.12.0.
 
 Im Fork laufen nur `hacs.yml` und `hassfest.yml` (Prüfung auf GitHub). Die Upstream-Workflows für Tests,
 Release-Zip, CodeQL und Issue-Lock sind entfernt; getestet wird nach diesem Kontrakt.
+`hacs.yml` lässt die Lizenzprüfung aus (`ignore: "license"`): HACS verlangt eine OSI-anerkannte Lizenz,
+CC BY-NC-SA ist keine. Beide Läufe müssen nach einem Push grün sein
+(`gh run list --repo martinhoess/ha-average --commit "$(git rev-parse HEAD)"`, je Workflow und Ref ein Lauf).
 
 ## Rückweg zu Upstream
 

@@ -17,3 +17,5 @@ jobs:
         uses: "hacs/action@main"
         with:
           CATEGORY: "integration"
+          # CC BY-NC-SA (upstream licence) is not OSI-approved, which HACS now requires.
+          ignore: "license"
