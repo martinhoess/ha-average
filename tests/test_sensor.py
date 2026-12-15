@@ -51,13 +51,13 @@ from .const import TEST_ENTITY_IDS, TEST_NAME, TEST_UNIQUE_ID
 
 
 @pytest.fixture
-def default_sensor_config():
+def default_sensor_config(hass: HomeAssistant):
     """Return default test config for AverageSensor."""
     return {
         CONF_UNIQUE_ID: TEST_UNIQUE_ID,
         CONF_NAME: TEST_NAME,
         # CONF_START: None,
-        CONF_END: Template("{{ now() }}"),
+        CONF_END: Template("{{ now() }}", hass),
         CONF_DURATION: timedelta(minutes=3),
         CONF_ENTITIES: TEST_ENTITY_IDS,
         CONF_PRECISION: 2,
@@ -130,7 +130,7 @@ async def test_setup_platform(hass: HomeAssistant):
         CONF_PLATFORM: DOMAIN,
         CONF_NAME: "test",
         CONF_ENTITIES: ["sensor.test_monitored"],
-        CONF_START: Template("{{ 0 }}"),
+        CONF_START: Template("{{ 0 }}", hass),
         CONF_DURATION: timedelta(seconds=10),
     }
 
@@ -176,25 +176,18 @@ async def test_entity_initialization(
 
 async def test_async_setup_platform(hass: HomeAssistant):
     """Test platform setup."""
-    mock_sensor = {
-        "platform": "template",
-        "sensors": {"test_monitored": {"value_template": "{{ 2 }}"}},
-    }
+    # Fork: legacy template sensors are gone from HA, set the source state directly
+    hass.states.async_set("sensor.test_monitored", "2")
     config = {
         CONF_PLATFORM: DOMAIN,
         CONF_ENTITIES: ["sensor.test_monitored", "sensor.nonexistent"],
     }
 
-    with assert_setup_component(2, SENSOR):
+    with assert_setup_component(1, SENSOR):
         assert await async_setup_component(
             hass,
             SENSOR,
-            {
-                SENSOR: [
-                    config,
-                    mock_sensor,
-                ]
-            },
+            {SENSOR: [config]},
         )
     await hass.async_block_till_done()
 

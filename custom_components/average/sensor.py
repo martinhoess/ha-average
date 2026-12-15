@@ -14,6 +14,9 @@ from __future__ import annotations
 import logging
 import math
 import numbers
+import statistics
+from datetime import timedelta
+from functools import partial
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -22,7 +25,7 @@ if TYPE_CHECKING:
     from homeassistant.helpers.entity_platform import AddEntitiesCallback
     from homeassistant.helpers.typing import ConfigType, DiscoveryInfoType
 
-from _sha1 import sha1
+from hashlib import sha1
 
 import homeassistant.util.dt as dt_util
 import voluptuous as vol
@@ -42,9 +45,9 @@ from homeassistant.const import (
     CONF_ENTITIES,
     CONF_NAME,
     CONF_UNIQUE_ID,
-    EVENT_HOMEASSISTANT_START,
     STATE_UNAVAILABLE,
     STATE_UNKNOWN,
+    UnitOfTemperature,
 )
 from homeassistant.core import (
     Event,
@@ -53,11 +56,13 @@ from homeassistant.core import (
     callback,
     split_entity_id,
 )
-from homeassistant.exceptions import TemplateError
+from homeassistant.exceptions import HomeAssistantError, TemplateError
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.config_validation import PLATFORM_SCHEMA
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.group import expand_entity_ids
+from homeassistant.helpers.start import async_at_start
 from homeassistant.util import Throttle
 from homeassistant.util.unit_conversion import TemperatureConverter
 from homeassistant.util.unit_system import TEMPERATURE_UNITS
@@ -69,19 +74,33 @@ from .const import (
     ATTR_END,
     ATTR_MAX_VALUE,
     ATTR_MIN_VALUE,
+    ATTR_REJECTED_SOURCES,
     ATTR_START,
     ATTR_TO_PROPERTY,
     ATTR_TRENDING_TOWARDS,
+    ATTR_USED_SOURCES,
+    ATTR_WARNING,
     CONF_DURATION,
     CONF_END,
+    CONF_MAX_AGE,
+    CONF_MAX_DEVIATION,
+    CONF_MAX_VALUE,
+    CONF_MIN_VALUE,
     CONF_PERIOD_KEYS,
     CONF_PRECISION,
     CONF_PROCESS_UNDEF_AS,
     CONF_START,
+    CONF_VALIDATE,
+    DEFAULT_LIMITS,
     DEFAULT_NAME,
     DEFAULT_PRECISION,
+    DOMAIN,
+    ISSUE_DELAY,
     UPDATE_MIN_TIME,
 )
+
+if TYPE_CHECKING:
+    from homeassistant.config_entries import ConfigEntry
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -93,7 +112,8 @@ def check_period_keys(conf: ConfigType) -> ConfigType:
         raise vol.Invalid(
             "You must provide none, only "
             + CONF_DURATION
-            + " or maximum 2 of the following: " ", ".join(CONF_PERIOD_KEYS)
+            + " or maximum 2 of the following: "
+            + ", ".join(CONF_PERIOD_KEYS)
         )
     return conf
 
@@ -109,6 +129,11 @@ PLATFORM_SCHEMA = vol.All(
             vol.Optional(CONF_DURATION): cv.positive_time_period,
             vol.Optional(CONF_PRECISION, default=DEFAULT_PRECISION): int,
             vol.Optional(CONF_PROCESS_UNDEF_AS): vol.Any(int, float),
+            vol.Optional(CONF_VALIDATE, default=False): cv.boolean,
+            vol.Optional(CONF_MIN_VALUE): vol.Coerce(float),
+            vol.Optional(CONF_MAX_VALUE): vol.Coerce(float),
+            vol.Optional(CONF_MAX_DEVIATION): vol.Coerce(float),
+            vol.Optional(CONF_MAX_AGE): vol.Coerce(float),
         }
     ),
     check_period_keys,
@@ -126,6 +151,30 @@ async def async_setup_platform(
     async_add_entities([AverageSensor(hass, config)])
 
 
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    async_add_entities: AddEntitiesCallback,
+) -> None:
+    """Set up a sensor from a config entry (fork)."""
+    opts = entry.options
+    config = {
+        CONF_NAME: entry.title,
+        CONF_UNIQUE_ID: entry.entry_id,
+        CONF_ENTITIES: opts[CONF_ENTITIES],
+        CONF_PRECISION: int(opts.get(CONF_PRECISION, DEFAULT_PRECISION)),
+        CONF_VALIDATE: True,
+    }
+    if (duration := opts.get(CONF_DURATION)) and (
+        period := cv.time_period_dict(duration)
+    ):
+        config[CONF_DURATION] = period
+    for key in (CONF_MIN_VALUE, CONF_MAX_VALUE, CONF_MAX_DEVIATION, CONF_MAX_AGE):
+        if opts.get(key) is not None:
+            config[key] = opts[key]
+    async_add_entities([AverageSensor(hass, config)])
+
+
 # pylint: disable=too-many-instance-attributes
 class AverageSensor(SensorEntity):
     """Implementation of an Average sensor."""
@@ -140,6 +189,9 @@ class AverageSensor(SensorEntity):
             ATTR_MAX_VALUE,
             ATTR_MIN_VALUE,
             ATTR_TRENDING_TOWARDS,
+            ATTR_USED_SOURCES,
+            ATTR_REJECTED_SOURCES,
+            ATTR_WARNING,
         }
     )
 
@@ -172,6 +224,18 @@ class AverageSensor(SensorEntity):
         self.trending_towards = None
         self.min_value = self.max_value = None
 
+        # Fork: source validation, off for YAML unless `validate: true`
+        self._validate = config.get(CONF_VALIDATE, False)
+        self._min_value = config.get(CONF_MIN_VALUE)
+        self._max_value = config.get(CONF_MAX_VALUE)
+        self._max_deviation = config.get(CONF_MAX_DEVIATION)
+        self._max_age = config.get(CONF_MAX_AGE)
+        self._reject_reason = None  # set by _get_state_value
+        self._invalid_since = None
+        self._no_history = set()
+        self._bad_unit = set()
+        self.used_sources = self.rejected_sources = self.warning = None
+
         self._attr_name = config.get(CONF_NAME, DEFAULT_NAME)
         self._attr_native_value = None
         self._attr_native_unit_of_measurement = None
@@ -184,7 +248,8 @@ class AverageSensor(SensorEntity):
                 sha1(
                     ";".join(
                         [str(start), str(duration), str(end), ",".join(self.sources)]
-                    ).encode("utf-8")
+                    ).encode("utf-8"),
+                    usedforsecurity=False,
                 ).hexdigest()
             )
             if unique_id == "__legacy__"
@@ -203,7 +268,8 @@ class AverageSensor(SensorEntity):
     @property
     def should_poll(self) -> bool:
         """Return the polling state."""
-        return self._has_period
+        # Fork: validation polls too, so stale sources and the issue delay are noticed
+        return self._has_period or self._validate
 
     @property
     def available(self) -> bool:
@@ -232,18 +298,48 @@ class AverageSensor(SensorEntity):
                 self.async_schedule_update_ha_state(force_refresh=True)
 
         # pylint: disable=unused-argument
-        @callback
-        async def async_sensor_startup(event: Event) -> None:  # noqa: ARG001
+        async def async_sensor_startup(hass: HomeAssistant) -> None:  # noqa: ARG001
             """Update template on startup."""
             if self._has_period:
                 self.async_schedule_update_ha_state(force_refresh=True)
             else:
-                async_track_state_change_event(
-                    self.hass, self.sources, async_sensor_state_listener
+                self.async_on_remove(
+                    async_track_state_change_event(
+                        self.hass, self.sources, async_sensor_state_listener
+                    )
                 )
                 await async_sensor_state_listener(Event("startup"))
 
-        self.hass.bus.async_listen_once(EVENT_HOMEASSISTANT_START, async_sensor_startup)
+        # Fork: also runs when the entity is added after start (config entry, reload)
+        self.async_on_remove(async_at_start(self.hass, async_sensor_startup))
+
+    async def async_will_remove_from_hass(self) -> None:
+        """Drop the repair issue together with the entity (fork)."""
+        if self._validate:
+            ir.async_delete_issue(self.hass, DOMAIN, self._issue_id)
+
+    @property
+    def _issue_id(self) -> str:
+        return f"no_valid_source_{self.unique_id or self.entity_id}"
+
+    def _limits(self) -> tuple[float | None, float | None, float | None, float | None]:
+        """Return (min, max, max deviation, max age) in the sensor unit (fork)."""
+        default = DEFAULT_LIMITS.get(self._attr_device_class, (None, None, None, None))
+        if self._temperature_mode and default[0] is not None:
+            ha_unit = self.hass.config.units.temperature_unit
+            conv, celsius = TemperatureConverter.convert, UnitOfTemperature.CELSIUS
+            default = (
+                conv(default[0], celsius, ha_unit),
+                conv(default[1], celsius, ha_unit),
+                TemperatureConverter.convert_interval(default[2], celsius, ha_unit),
+                default[3],
+            )
+        return (
+            default[0] if self._min_value is None else self._min_value,
+            default[1] if self._max_value is None else self._max_value,
+            default[2] if self._max_deviation is None else self._max_deviation,
+            default[3] if self._max_age is None else self._max_age,
+        )
 
     @staticmethod
     def _has_state(state: str | None) -> bool:
@@ -261,7 +357,8 @@ class AverageSensor(SensorEntity):
         domain = split_entity_id(state.entity_id)[0]
         if domain == WEATHER_DOMAIN:
             temperature = state.attributes.get("temperature")
-            entity_unit = ha_unit
+            # Fork: a weather entity may display its own unit
+            entity_unit = state.attributes.get("temperature_unit", ha_unit)
         elif domain in (CLIMATE_DOMAIN, WATER_HEATER_DOMAIN):
             temperature = state.attributes.get("current_temperature")
             entity_unit = ha_unit
@@ -273,11 +370,24 @@ class AverageSensor(SensorEntity):
             return None
 
         try:
-            temperature = TemperatureConverter.convert(
-                float(temperature), entity_unit, ha_unit
-            )
+            value = float(temperature)
         except ValueError:
-            _LOGGER.exception('Could not convert value "%s" to float', state)
+            if self._validate:  # fork: polled every 30 s, keep the log quiet
+                self._reject_reason = f"not a number: {temperature}"
+            else:
+                _LOGGER.exception('Could not convert value "%s" to float', state)
+            return None
+        try:
+            temperature = TemperatureConverter.convert(value, entity_unit, ha_unit)
+        except HomeAssistantError:
+            # Fork: a source without a temperature unit used to abort the whole update
+            if self._validate:
+                self._reject_reason = f"unknown unit: {entity_unit}"
+            elif state.entity_id not in self._bad_unit:  # once, not per history entry
+                self._bad_unit.add(state.entity_id)
+                _LOGGER.error(  # noqa: TRY400 - a traceback would not help here
+                    'Unknown temperature unit "%s" of %s', entity_unit, state.entity_id
+                )
             return None
 
         return temperature
@@ -291,8 +401,17 @@ class AverageSensor(SensorEntity):
         try:
             state = float(state)
         except ValueError:
-            _LOGGER.exception('Could not convert value "%s" to float', state)
+            if self._validate:  # fork: polled every 30 s, keep the log quiet
+                self._reject_reason = f"not a number: {state}"
+            else:
+                _LOGGER.exception('Could not convert value "%s" to float', state)
             return None
+
+        if self._validate:
+            low, high, *_ = self._limits()
+            if (low is not None and state < low) or (high is not None and state > high):
+                self._reject_reason = f"out of range: {state}"
+                return None
 
         self.count += 1
         rstate = round(state, self._precision)
@@ -306,7 +425,7 @@ class AverageSensor(SensorEntity):
     @Throttle(UPDATE_MIN_TIME)
     async def async_update(self) -> None:
         """Update the sensor state if it needed."""
-        if self._has_period:
+        if self._has_period or self._validate:
             await self._async_update_state()
 
     @staticmethod
@@ -321,7 +440,7 @@ class AverageSensor(SensorEntity):
         else:
             _LOGGER.exception('Error parsing template for field "%s": %s', field, exc)
 
-    async def _async_update_period(self) -> None:  # noqa: PLR0912
+    async def _async_update_period(self) -> None:  # noqa: PLR0912, PLR0915
         """Parse the templates and calculate a datetime tuples."""
         start = end = None
         now = dt_util.now()
@@ -336,12 +455,16 @@ class AverageSensor(SensorEntity):
                 return
             if isinstance(start_rendered, str):
                 start = dt_util.parse_datetime(start_rendered)
+                if (
+                    start is not None and start.tzinfo is None
+                ):  # fork: naive = local time
+                    start = start.replace(tzinfo=dt_util.get_default_time_zone())
             if start is None:
                 try:
                     start = dt_util.as_local(
                         dt_util.utc_from_timestamp(math.floor(float(start_rendered)))
                     )
-                except ValueError:
+                except (ValueError, TypeError):  # fork: TypeError for None
                     _LOGGER.exception(
                         'Parsing error: field "start" must be a datetime or a timestamp'
                     )
@@ -357,12 +480,14 @@ class AverageSensor(SensorEntity):
                 return
             if isinstance(end_rendered, str):
                 end = dt_util.parse_datetime(end_rendered)
+                if end is not None and end.tzinfo is None:  # fork: naive = local time
+                    end = end.replace(tzinfo=dt_util.get_default_time_zone())
             if end is None:
                 try:
                     end = dt_util.as_local(
                         dt_util.utc_from_timestamp(math.floor(float(end_rendered)))
                     )
-                except ValueError:
+                except (ValueError, TypeError):  # fork: TypeError for None
                     _LOGGER.exception(
                         'Parsing error: field "end" must be a datetime or a timestamp'
                     )
@@ -402,6 +527,14 @@ class AverageSensor(SensorEntity):
             return
 
         domain = split_entity_id(state.entity_id)[0]
+        if (
+            self._validate
+            and ATTR_DEVICE_CLASS not in state.attributes
+            and ATTR_UNIT_OF_MEASUREMENT not in state.attributes
+            and domain not in (WEATHER_DOMAIN, CLIMATE_DOMAIN, WATER_HEATER_DOMAIN)
+        ):
+            # Fork: limits come from the device class, take it from a source with one
+            return
         self._attr_device_class = state.attributes.get(ATTR_DEVICE_CLASS)
         self._attr_native_unit_of_measurement = state.attributes.get(
             ATTR_UNIT_OF_MEASUREMENT
@@ -421,7 +554,7 @@ class AverageSensor(SensorEntity):
             _LOGGER.debug("%s is NOT a temperature entity.", state.entity_id)
             self._attr_icon = state.attributes.get(ATTR_ICON)
 
-    async def _async_update_state(self) -> None:  # noqa: PLR0912, PLR0915
+    async def _async_update_state(self) -> None:  # noqa: C901, PLR0912, PLR0915
         """Update the sensor state."""
         _LOGGER.debug('Updating sensor "%s"', self.name)
         start = end = start_ts = end_ts = None
@@ -429,6 +562,12 @@ class AverageSensor(SensorEntity):
 
         # Parse templates
         await self._async_update_period()
+
+        if self._has_period and self._period is None:
+            # Fork: no valid period yet (not started, template error): no average
+            self._attr_native_value = None
+            self.available_sources = 0
+            return
 
         if self._period is not None:
             now = dt_util.now()
@@ -461,9 +600,10 @@ class AverageSensor(SensorEntity):
 
         self.available_sources = 0
         values = []
-        self.count = 0
-        self.min_value = self.max_value = None
         last_values = []
+        # Fork: collect per source first, so invalid sources can be dropped whole
+        results = []
+        rejected = {}
 
         # pylint: disable=too-many-nested-blocks
         for entity_id in self.sources:
@@ -472,10 +612,16 @@ class AverageSensor(SensorEntity):
             state = self.hass.states.get(entity_id)  # type: State
 
             if state is None:
-                _LOGGER.error('Unable to find an entity "%s"', entity_id)
+                if self._validate:
+                    rejected[entity_id] = "not found"
+                else:
+                    _LOGGER.error('Unable to find an entity "%s"', entity_id)
                 continue
 
             self._init_mode(state)
+            self.count = 0
+            self.min_value = self.max_value = None
+            self._reject_reason = None
 
             value = 0
             elapsed = 0
@@ -487,13 +633,31 @@ class AverageSensor(SensorEntity):
                 _LOGGER.debug("Current state: %s", value)
 
             else:
+                # Fork: these domains keep the temperature in an attribute, so
+                # attribute-only updates count; state_changes_during_period skips them
+                in_attribute = split_entity_id(entity_id)[0] in (
+                    WEATHER_DOMAIN,
+                    CLIMATE_DOMAIN,
+                    WATER_HEATER_DOMAIN,
+                )
                 # Get history between start and now
                 history_list = await get_instance(self.hass).async_add_executor_job(
-                    history.state_changes_during_period,
-                    self.hass,
-                    start,
-                    end,
-                    str(entity_id),
+                    partial(
+                        history.get_significant_states,
+                        self.hass,
+                        start,
+                        end,
+                        [str(entity_id)],
+                        significant_changes_only=False,
+                    )
+                    if in_attribute
+                    else partial(
+                        history.state_changes_during_period,
+                        self.hass,
+                        start,
+                        end,
+                        str(entity_id),
+                    )
                 )
 
                 if (
@@ -502,7 +666,14 @@ class AverageSensor(SensorEntity):
                     or len(history_list[entity_id]) == 0
                 ):
                     value = self._get_state_value(state)
-                    _LOGGER.warning(
+                    # Fork: warn once per source, not on every poll
+                    log = (
+                        _LOGGER.debug
+                        if entity_id in self._no_history
+                        else _LOGGER.warning
+                    )
+                    self._no_history.add(entity_id)
+                    log(
                         'Historical data not found for entity "%s". '
                         "Current state used: %s",
                         entity_id,
@@ -514,14 +685,22 @@ class AverageSensor(SensorEntity):
                     _LOGGER.debug("Initial historical state: %s", item)
                     last_state = None
                     last_time = start_ts
-                    if item is not None and self._has_state(item.state):
+                    if item is not None:
                         last_state = self._get_state_value(item)
+                        if not self._has_state(item.state):
+                            # Fork: as upstream, an undefined first value (undef_as)
+                            # counts from its own time, not from the period start
+                            last_time = (
+                                item.last_updated if in_attribute else item.last_changed
+                            ).timestamp()
 
-                    # Get the other states
-                    for item in history_list.get(entity_id):
+                    # Get the other states (fork: the first one is already counted)
+                    for item in history_list.get(entity_id)[1:]:
                         _LOGGER.debug("Historical state: %s", item)
                         current_state = self._get_state_value(item)
-                        current_time = item.last_changed.timestamp()
+                        current_time = (
+                            item.last_updated if in_attribute else item.last_changed
+                        ).timestamp()
 
                         if last_state is not None:
                             last_elapsed = current_time - last_time
@@ -544,6 +723,34 @@ class AverageSensor(SensorEntity):
 
                     _LOGGER.debug("Historical average state: %s", value)
 
+            results.append(
+                (
+                    entity_id,
+                    state,
+                    value,
+                    trending_last_state,
+                    self.count,
+                    self.min_value,
+                    self.max_value,
+                    self._reject_reason,
+                )
+            )
+
+        if self._validate:
+            results = self._validate_sources(results, rejected)
+
+        self.count = 0
+        self.min_value = self.max_value = None
+        for _, _, value, trending_last_state, count, vmin, vmax, _ in results:
+            self.count += count
+            if vmin is not None:
+                self.min_value = (
+                    vmin if self.min_value is None else min(self.min_value, vmin)
+                )
+                self.max_value = (
+                    vmax if self.max_value is None else max(self.max_value, vmax)
+                )
+
             if isinstance(value, numbers.Number):
                 values.append(value)
                 self.available_sources += 1
@@ -558,13 +765,17 @@ class AverageSensor(SensorEntity):
         else:
             self._attr_native_value = None
 
+        if self._validate:
+            self._update_issue(rejected)
+
         if last_values:
             current_average = round(
                 sum(last_values) / len(last_values), self._precision
             )
             if self._precision < 1:
                 current_average = int(current_average)
-            part_of_period = (now_ts - start_ts) / (actual_end_ts - start_ts)
+            # Fork: a finished period trends towards its own average
+            part_of_period = min(1, (now_ts - start_ts) / (actual_end_ts - start_ts))
             to_now = self._attr_native_value * part_of_period
             to_end = current_average * (1 - part_of_period)
             self.trending_towards = to_now + to_end
@@ -581,3 +792,71 @@ class AverageSensor(SensorEntity):
             self.trending_towards,
             self._attr_native_unit_of_measurement,
         )
+
+    def _validate_sources(self, results: list, rejected: dict) -> list:
+        """Drop sources without value, stale ones and outliers (fork)."""
+        now = dt_util.utcnow()
+        _, _, max_dev, max_age = self._limits()
+        valid = []
+        for res in results:
+            entity_id, state, value, *_, reason = res
+            if not isinstance(value, numbers.Number):
+                rejected[entity_id] = reason or f"no value: {state.state}"
+            elif max_age and now - state.last_reported > timedelta(minutes=max_age):
+                # fixed time, not an age: the reason must not change every poll
+                since = dt_util.as_local(state.last_reported).strftime("%Y-%m-%d %H:%M")
+                rejected[entity_id] = f"stale since {since}"
+            else:
+                valid.append(res)
+
+        warning = None
+        if max_dev and len(valid) >= 2:  # noqa: PLR2004
+            median = statistics.median(res[2] for res in valid)
+            outliers = [res for res in valid if abs(res[2] - median) > max_dev]
+            if outliers and len(valid) - len(outliers) > len(valid) / 2:
+                for res in outliers:
+                    valid.remove(res)
+                    rejected[res[0]] = (
+                        f"outlier: {res[2]:.{self._precision}f}, "
+                        f"median {median:.{self._precision}f}"
+                    )
+            elif (outliers or len(valid) == 2) and (  # noqa: PLR2004
+                spread := max(res[2] for res in valid) - min(res[2] for res in valid)
+            ) > max_dev:
+                # No majority (e.g. two sources): the wrong one is unknown, only warn
+                warning = f"sources differ by {spread:.{self._precision}f}"
+                if self.warning is None:
+                    _LOGGER.warning("%s: %s", self.entity_id, warning)
+        self.warning = warning
+
+        self.used_sources = [res[0] for res in valid]
+        self.rejected_sources = rejected or None
+        return valid
+
+    def _update_issue(self, rejected: dict) -> None:
+        """Raise a repair issue when no source has been valid for a while (fork)."""
+        if self._attr_native_value is not None:
+            self._invalid_since = None
+            ir.async_delete_issue(self.hass, DOMAIN, self._issue_id)
+            return
+        now = dt_util.utcnow()
+        if self._invalid_since is None:
+            self._invalid_since = now
+        elif now - self._invalid_since >= ISSUE_DELAY:
+            if ir.async_get(self.hass).async_get_issue(DOMAIN, self._issue_id) is None:
+                _LOGGER.warning("%s: no valid source: %s", self.entity_id, rejected)
+            ir.async_create_issue(
+                self.hass,
+                DOMAIN,
+                self._issue_id,
+                is_fixable=False,
+                severity=ir.IssueSeverity.ERROR,
+                translation_key="no_valid_source",
+                translation_placeholders={
+                    "name": str(self.name),
+                    "entity_id": str(self.entity_id),
+                    # HA hides attributes while unavailable, so the reasons go here.
+                    # They only change with a source state, not every poll.
+                    "sources": "; ".join(f"{k}: {v}" for k, v in rejected.items()),
+                },
+            )

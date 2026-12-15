@@ -7,15 +7,16 @@
         "weather"
     ],
     "codeowners": [
-        "@Limych"
+        "@martinhoess"
     ],
-    "config_flow": false,
+    "config_flow": true,
     "dependencies": [],
-    "documentation": "https://github.com/Limych/ha-average",
+    "documentation": "https://github.com/martinhoess/ha-average",
+    "integration_type": "helper",
     "iot_class": "calculated",
-    "issue_tracker": "https://github.com/Limych/ha-average/issues",
+    "issue_tracker": "https://github.com/martinhoess/ha-average/issues",
     "requirements": [
         "pip>=21.3.1"
     ],
-    "version": "2.4.0"
+    "version": "2.4.0.101"
 }

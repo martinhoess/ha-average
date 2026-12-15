@@ -1,4 +1,36 @@
-*Please :star: this repo if you find it useful*
+# Fork: UI setup and source validation
+
+This is a fork of [Limych/ha-average](https://github.com/Limych/ha-average) 2.4.0. It adds:
+
+- **Setup in the UI** (Settings → Devices & services → Helpers → Average Sensor), with all settings in the
+  options dialog. YAML works as before.
+- **Source validation** for sensors set up in the UI (in YAML with `validate: true`):
+  - A source counts only with a number inside the plausible range (`min_value`, `max_value`; default by
+    device class: −40…60 °C for temperature, 0…100 % for humidity, no limit otherwise).
+  - A source without a new reading for `max_age` minutes is dropped (default 360 for temperature, 720 for
+    humidity, off otherwise; `0` turns it off).
+    Many integrations do not report an unchanged value again, so keep this above the longest time a
+    value can stay the same.
+  - A source further than `max_deviation` from the median of all valid sources is dropped, as long as
+    more than half of them stay (default 5 K for temperature, 10 for humidity, `0` turns it off).
+    Without such a majority, for example with two sources, the sensor keeps all of them and only sets
+    the attribute `warning`, because it cannot tell which one is wrong.
+  - Attributes `used_sources` and `rejected_sources` (with the reason) show what was used.
+  - Without any valid source the sensor is unavailable. After 15 minutes it raises a repair issue that
+    lists the reasons and goes away by itself once a source is valid again.
+- Fixes, each with a test in `tests/test_upstream_bugs.py`:
+  - sensors added while Home Assistant runs now update, a hung source is noticed without a state change,
+    and the state listener is removed on reload;
+  - a temperature source without a unit no longer stops the whole sensor;
+  - over a period, climate, weather and water heater sources count every temperature update, not only
+    state changes; weather entities are converted from their own temperature unit;
+  - `count` no longer counts the first reading twice; a source without history warns once, not every poll;
+  - start/end templates: a time without time zone is taken as local time, `none` is logged instead of
+    stopping the update, after a restart before the period starts the sensor has no value instead of the
+    current one, and `trending_towards` of a finished
+    period is its average.
+
+Requires Home Assistant 2026.10 or newer. License unchanged: CC BY-NC-SA 4.0, see [LICENSE.md](LICENSE.md).
 
 # Average Sensor for Home Assistant
 
@@ -59,9 +91,8 @@ I also suggest you [visit the support topic][forum] on the community forum.
 
 1. Using the tool of choice open the directory (folder) for your HA configuration (where you find `configuration.yaml`).
 1. If you do not have a `custom_components` directory (folder) there, you need to create it.
-1. In the `custom_components` directory (folder) create a new folder called `average`.
-1. Download file `average.zip` from the [latest release section][releases-latest] in this repository.
-1. Extract _all_ files from this archive you downloaded in the directory (folder) you created.
+1. Download the source archive of the [latest release][releases-latest] in this repository.
+1. Copy the folder `custom_components/average` from the archive into your `custom_components` directory.
 
 ... then if you want to use `configuration.yaml` to configure sensor...
 1. Add `average` sensor to your `configuration.yaml` file. See configuration examples below.
@@ -340,20 +371,20 @@ See separate [license file](LICENSE.md) for full text.
 ***
 
 [component]: https://github.com/Limych/ha-average
-[commits-shield]: https://img.shields.io/github/commit-activity/y/Limych/ha-average.svg?style=popout
-[commits]: https://github.com/Limych/ha-average/commits/dev
+[commits-shield]: https://img.shields.io/github/commit-activity/y/martinhoess/ha-average.svg?style=popout
+[commits]: https://github.com/martinhoess/ha-average/commits/main
 [hacs-shield]: https://img.shields.io/badge/HACS-Default-orange.svg?style=popout
 [hacs]: https://hacs.xyz
-[hacs-repository]: https://my.home-assistant.io/redirect/hacs_repository/?owner=Limych&repository=ha-average&category=integration
+[hacs-repository]: https://my.home-assistant.io/redirect/hacs_repository/?owner=martinhoess&repository=ha-average&category=integration
 [exampleimg]: https://github.com/Limych/ha-average/raw/dev/example.png
 [forum-shield]: https://img.shields.io/badge/community-forum-brightgreen.svg?style=popout
 [forum]: https://community.home-assistant.io/t/average-sensor/111674
-[license]: https://github.com/Limych/ha-average/blob/main/LICENSE.md
+[license]: https://github.com/martinhoess/ha-average/blob/main/LICENSE.md
 [license-shield]: https://img.shields.io/badge/license-Creative_Commons_BY--NC--SA_License-lightgray.svg?style=popout
 [maintenance-shield]: https://img.shields.io/badge/maintainer-Andrey%20Khrolenok%20%40Limych-blue.svg?style=popout
-[releases-shield]: https://img.shields.io/github/release/Limych/ha-average.svg?style=popout
-[releases]: https://github.com/Limych/ha-average/releases
-[releases-latest]: https://github.com/Limych/ha-average/releases/latest
+[releases-shield]: https://img.shields.io/github/release/martinhoess/ha-average.svg?style=popout
+[releases]: https://github.com/martinhoess/ha-average/releases
+[releases-latest]: https://github.com/martinhoess/ha-average/releases/latest
 [user_profile]: https://github.com/Limych
 [report_bug]: https://github.com/Limych/ha-average/issues/new?template=bug_report.md
 [suggest_idea]: https://github.com/Limych/ha-average/issues/new?template=feature_request.md

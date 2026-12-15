@@ -1,0 +1,54 @@
+{
+  "title": "Durchschnittssensor",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Durchschnittssensor",
+        "data": {
+          "name": "Name",
+          "entities": "Quell-Entitäten",
+          "duration": "Mittelungszeitraum (leer: aktuelle Werte)",
+          "precision": "Nachkommastellen",
+          "min_value": "Kleinster plausibler Wert",
+          "max_value": "Größter plausibler Wert",
+          "max_deviation": "Größte Abweichung vom Median",
+          "max_age": "Höchstalter einer Meldung (Minuten)"
+        },
+        "data_description": {
+          "min_value": "Werte außerhalb des Bereichs werden ignoriert. Leer: −40…60 °C bei Temperatur, 0…100 % bei Feuchte, sonst keine Grenze.",
+          "max_value": "Leer: Vorgabe nach Gerätetyp, siehe oben.",
+          "max_deviation": "Eine Quelle, die weiter als dieser Wert vom Median aller gültigen Quellen entfernt liegt, fliegt raus, solange mehr als die Hälfte übrig bleibt. Sonst, etwa bei zwei Quellen, gibt es nur eine Warnung. Leer: 5 K bei Temperatur, 10 bei Feuchte. 0: aus.",
+          "max_age": "Eine Quelle ohne neuen Wert seit dieser Zeit wird ignoriert. Viele Integrationen melden einen gleich gebliebenen Wert nicht erneut, deshalb über der längsten Zeit wählen, die ein Wert gleich bleiben kann. Leer: 360 bei Temperatur, 720 bei Feuchte, sonst aus. 0: aus."
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Optionen Durchschnittssensor",
+        "data": {
+          "entities": "Quell-Entitäten",
+          "duration": "Mittelungszeitraum (leer: aktuelle Werte)",
+          "precision": "Nachkommastellen",
+          "min_value": "Kleinster plausibler Wert",
+          "max_value": "Größter plausibler Wert",
+          "max_deviation": "Größte Abweichung vom Median",
+          "max_age": "Höchstalter einer Meldung (Minuten)"
+        },
+        "data_description": {
+          "min_value": "Werte außerhalb des Bereichs werden ignoriert. Leer: −40…60 °C bei Temperatur, 0…100 % bei Feuchte, sonst keine Grenze.",
+          "max_value": "Leer: Vorgabe nach Gerätetyp, siehe oben.",
+          "max_deviation": "Eine Quelle, die weiter als dieser Wert vom Median aller gültigen Quellen entfernt liegt, fliegt raus, solange mehr als die Hälfte übrig bleibt. Sonst, etwa bei zwei Quellen, gibt es nur eine Warnung. Leer: 5 K bei Temperatur, 10 bei Feuchte. 0: aus.",
+          "max_age": "Eine Quelle ohne neuen Wert seit dieser Zeit wird ignoriert. Viele Integrationen melden einen gleich gebliebenen Wert nicht erneut, deshalb über der längsten Zeit wählen, die ein Wert gleich bleiben kann. Leer: 360 bei Temperatur, 720 bei Feuchte, sonst aus. 0: aus."
+        }
+      }
+    }
+  },
+  "issues": {
+    "no_valid_source": {
+      "title": "{name}: keine gültige Quelle",
+      "description": "Keine Quelle von {entity_id} liefert seit mindestens 15 Minuten einen gültigen Wert, der Sensor ist deshalb nicht verfügbar.\n\nVerworfen: {sources}\n\nDie Meldung verschwindet von selbst, sobald wieder eine Quelle gültig ist."
+    }
+  }
+}

@@ -1,0 +1,54 @@
+{
+  "title": "Average sensor",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Average sensor",
+        "data": {
+          "name": "Name",
+          "entities": "Source entities",
+          "duration": "Averaging period (empty: current values)",
+          "precision": "Precision",
+          "min_value": "Lowest plausible value",
+          "max_value": "Highest plausible value",
+          "max_deviation": "Maximum deviation from the median",
+          "max_age": "Maximum age of a reading (minutes)"
+        },
+        "data_description": {
+          "min_value": "Readings outside the range are ignored. Empty: −40…60 °C for temperature, 0…100 % for humidity, no limit otherwise.",
+          "max_value": "Empty: default by device class, see above.",
+          "max_deviation": "A source further than this from the median of all valid sources is dropped, as long as more than half of them stay. Otherwise, for example with two sources, only a warning. Empty: 5 K for temperature, 10 for humidity. 0: off.",
+          "max_age": "A source without a new reading for this long is ignored. Many integrations do not report an unchanged value again, so keep this above the longest time a value can stay the same. Empty: 360 for temperature, 720 for humidity, off otherwise. 0: off."
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Average sensor options",
+        "data": {
+          "entities": "Source entities",
+          "duration": "Averaging period (empty: current values)",
+          "precision": "Precision",
+          "min_value": "Lowest plausible value",
+          "max_value": "Highest plausible value",
+          "max_deviation": "Maximum deviation from the median",
+          "max_age": "Maximum age of a reading (minutes)"
+        },
+        "data_description": {
+          "min_value": "Readings outside the range are ignored. Empty: −40…60 °C for temperature, 0…100 % for humidity, no limit otherwise.",
+          "max_value": "Empty: default by device class, see above.",
+          "max_deviation": "A source further than this from the median of all valid sources is dropped, as long as more than half of them stay. Otherwise, for example with two sources, only a warning. Empty: 5 K for temperature, 10 for humidity. 0: off.",
+          "max_age": "A source without a new reading for this long is ignored. Many integrations do not report an unchanged value again, so keep this above the longest time a value can stay the same. Empty: 360 for temperature, 720 for humidity, off otherwise. 0: off."
+        }
+      }
+    }
+  },
+  "issues": {
+    "no_valid_source": {
+      "title": "{name}: no valid source",
+      "description": "None of the sources of {entity_id} has delivered a valid value for at least 15 minutes, so the sensor is unavailable.\n\nRejected: {sources}\n\nThis message disappears once a source is valid again."
+    }
+  }
+}
