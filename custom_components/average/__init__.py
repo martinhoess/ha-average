@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING
 
 import voluptuous as vol
 from homeassistant.const import SERVICE_RELOAD
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.reload import async_reload_integration_platforms
 
 if TYPE_CHECKING:
@@ -26,6 +27,8 @@ if TYPE_CHECKING:
 from .const import DOMAIN, PLATFORMS, STARTUP_MESSAGE
 
 _LOGGER = logging.getLogger(__name__)
+
+CONFIG_SCHEMA = cv.platform_only_config_schema(DOMAIN)
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:  # noqa: ARG001

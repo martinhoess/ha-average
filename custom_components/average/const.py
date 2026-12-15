@@ -13,7 +13,7 @@ from homeassistant.const import Platform
 # Base component constants
 NAME: Final = "Average Sensor"
 DOMAIN: Final = "average"
-VERSION: Final = "2.4.0.101"
+VERSION: Final = "2.4.0.102"
 ISSUE_URL: Final = "https://github.com/martinhoess/ha-average/issues"
 
 STARTUP_MESSAGE: Final = f"""

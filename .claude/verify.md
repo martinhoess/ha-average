@@ -47,7 +47,7 @@ Erwartet: `13 passed`, Exit 0. Die `grep`-Zeile sichert zu, dass im Worktree Ups
 ## Version
 
 Steht in `custom_components/average/manifest.json`, `custom_components/average/const.py` (`VERSION`) und
-`pyproject.toml` und muss gleich sein. Schema `<upstream>.1xx`, derzeit `2.4.0.101`. Der Release-Tag
+`pyproject.toml` und muss gleich sein. Schema `<upstream>.1xx`, derzeit `2.4.0.102`. Der Release-Tag
 entspricht exakt der Manifest-Version.
 
 ```

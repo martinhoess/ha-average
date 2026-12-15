@@ -366,7 +366,7 @@ wheels = [
 
 [[package]]
 name = "average"
-version = "2.4.0.101"
+version = "2.4.0.102"
 source = { virtual = "." }
 
 [package.dev-dependencies]

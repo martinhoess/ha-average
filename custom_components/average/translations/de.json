@@ -4,6 +4,7 @@
     "step": {
       "user": {
         "title": "Durchschnittssensor",
+        "description": "Durchschnitt mehrerer Sensoren, auf Plausibilität geprüft. Leere Grenzen nehmen die Vorgabe nach Gerätetyp.",
         "data": {
           "name": "Name",
           "entities": "Quell-Entitäten",
@@ -27,6 +28,7 @@
     "step": {
       "init": {
         "title": "Optionen Durchschnittssensor",
+        "description": "Durchschnitt mehrerer Sensoren, auf Plausibilität geprüft. Leere Grenzen nehmen die Vorgabe nach Gerätetyp.",
         "data": {
           "entities": "Quell-Entitäten",
           "duration": "Mittelungszeitraum (leer: aktuelle Werte)",

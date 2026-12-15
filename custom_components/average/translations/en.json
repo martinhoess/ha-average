@@ -4,6 +4,7 @@
     "step": {
       "user": {
         "title": "Average sensor",
+        "description": "Average of several sensors, checked for plausibility. Leave a limit empty to use the default for the device class.",
         "data": {
           "name": "Name",
           "entities": "Source entities",
@@ -27,6 +28,7 @@
     "step": {
       "init": {
         "title": "Average sensor options",
+        "description": "Average of several sensors, checked for plausibility. Leave a limit empty to use the default for the device class.",
         "data": {
           "entities": "Source entities",
           "duration": "Averaging period (empty: current values)",
