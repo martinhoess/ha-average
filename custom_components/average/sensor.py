@@ -852,6 +852,11 @@ class AverageSensor(SensorEntity):
                 self.hass,
                 DOMAIN,
                 self._issue_id,
+                config_entry_id=(
+                    self.platform.config_entry.entry_id
+                    if self.platform.config_entry
+                    else None
+                ),
                 is_fixable=False,
                 severity=ir.IssueSeverity.ERROR,
                 translation_key="no_valid_source",

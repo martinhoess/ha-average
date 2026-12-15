@@ -30,7 +30,7 @@ This is a fork of [Limych/ha-average](https://github.com/Limych/ha-average) 2.4.
     current one, and `trending_towards` of a finished
     period is its average.
 
-Requires Home Assistant 2026.10 or newer. License unchanged: CC BY-NC-SA 4.0, see [LICENSE.md](LICENSE.md).
+Requires Home Assistant 2026.12 or newer. License unchanged: CC BY-NC-SA 4.0, see [LICENSE.md](LICENSE.md).
 
 # Average Sensor for Home Assistant
 

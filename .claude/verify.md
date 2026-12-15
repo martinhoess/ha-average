@@ -16,15 +16,17 @@ uv venv --python 3.14 && uv sync --group test
 Prüflauf:
 
 ```
-uv run pytest -q -p no:cacheprovider
+uv run python -m pytest -q -p no:cacheprovider
 ```
 
 Erwartet: alle grün (Stand 15.12.: 46), darunter `tests/test_fork.py` (20), `tests/test_upstream_bugs.py` (13) und die Upstream-Tests
-`tests/test_sensor.py`, `tests/test__init.py`. `pytest-homeassistant-custom-component` 0.13.375 bringt
-HA 2026.10.4 mit, neuere gibt es auf PyPI nicht (Stand 15.12.). Gegen HA 2026.12 läuft es nicht
-(`_clear_logger_overwrites` fehlt dort), deshalb belegt der Live-Test auf der Testinstanz den Stand 2026.12. Der Code
-bleibt mit beiden Ständen verträglich: `async_setup_entry` gibt `True` zurück, das 2026.12 für Custom-Integrationen
-ohne Meldung erlaubt und 2026.10 verlangt.
+`tests/test_sensor.py`, `tests/test__init.py`. Getestet wird gegen HA 2026.12.2
+(`override-dependencies` in `pyproject.toml`, Probe: `uv run python -c "import homeassistant.const as c; print(c.__version__)"`).
+`pytest-homeassistant-custom-component` 0.13.375 ist für HA 2026.10 gebaut, neuere gibt es auf PyPI nicht
+(Stand 15.12.). Die zwei Unterschiede überbrückt `tests/ha_compat.py`, das `addopts` per `-p` als erstes Plugin lädt.
+Deshalb `python -m pytest`: nur so liegt das Repo im Importpfad, bevor die Plugins laden. Ein nacktes `uv run pytest`
+bricht mit `No module named 'tests'` ab. Der Code nutzt APIs ab 2026.11 (`async_unload_platforms_or_raise`),
+Mindestversion in `hacs.json` ist 2026.12.0.
 
 ## CI
 
@@ -39,9 +41,9 @@ Upstream-Fehler, die `tests/test_upstream_bugs.py` je mit einem Test belegt (vor
 Die Upstream-Tests laufen deshalb auch gegen den unveränderten Tag:
 
 ```
-R=$PWD; W=$(mktemp -d) && git worktree add -q --detach "$W" 2.4.0 && cp tests/test_sensor.py tests/test__init.py "$W"/tests/ \
+R=$PWD; W=$(mktemp -d) && git worktree add -q --detach "$W" 2.4.0 && cp tests/test_sensor.py tests/test__init.py tests/ha_compat.py "$W"/tests/ \
   && cp pyproject.toml "$W"/ && (cd "$W" && grep -q '"version": "2.4.0"' custom_components/average/manifest.json \
-      && UV_PROJECT_ENVIRONMENT="$R/.venv" uv run --no-sync pytest -q -p no:cacheprovider tests/test_sensor.py tests/test__init.py); \
+      && UV_PROJECT_ENVIRONMENT="$R/.venv" uv run --no-sync python -m pytest -q -p no:cacheprovider tests/test_sensor.py tests/test__init.py); \
   rc=$?; git worktree remove --force "$W"; (exit $rc)
 ```
 
