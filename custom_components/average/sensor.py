@@ -64,7 +64,10 @@ from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.group import expand_entity_ids
 from homeassistant.helpers.start import async_at_start
 from homeassistant.util import Throttle
-from homeassistant.util.unit_conversion import TemperatureConverter
+from homeassistant.util.unit_conversion import (
+    TemperatureConverter,
+    TemperatureDeltaConverter,
+)
 from homeassistant.util.unit_system import TEMPERATURE_UNITS
 
 from .const import (
@@ -331,7 +334,7 @@ class AverageSensor(SensorEntity):
             default = (
                 conv(default[0], celsius, ha_unit),
                 conv(default[1], celsius, ha_unit),
-                TemperatureConverter.convert_interval(default[2], celsius, ha_unit),
+                TemperatureDeltaConverter.convert(default[2], celsius, ha_unit),
                 default[3],
             )
         return (

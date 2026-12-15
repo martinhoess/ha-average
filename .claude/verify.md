@@ -21,7 +21,10 @@ uv run pytest -q -p no:cacheprovider
 
 Erwartet: alle grün (Stand 15.12.: 46), darunter `tests/test_fork.py` (20), `tests/test_upstream_bugs.py` (13) und die Upstream-Tests
 `tests/test_sensor.py`, `tests/test__init.py`. `pytest-homeassistant-custom-component` 0.13.375 bringt
-HA 2026.10.4 mit, neuere gibt es auf PyPI nicht (Stand 15.12.).
+HA 2026.10.4 mit, neuere gibt es auf PyPI nicht (Stand 15.12.). Gegen HA 2026.12 läuft es nicht
+(`_clear_logger_overwrites` fehlt dort), deshalb belegt der Live-Test auf der Testinstanz den Stand 2026.12. Der Code
+bleibt mit beiden Ständen verträglich: `async_setup_entry` gibt `True` zurück, das 2026.12 für Custom-Integrationen
+ohne Meldung erlaubt und 2026.10 verlangt.
 
 ## CI
 
@@ -47,7 +50,7 @@ Erwartet: `13 passed`, Exit 0. Die `grep`-Zeile sichert zu, dass im Worktree Ups
 ## Version
 
 Steht in `custom_components/average/manifest.json`, `custom_components/average/const.py` (`VERSION`) und
-`pyproject.toml` und muss gleich sein. Schema `<upstream>.1xx`, derzeit `2.4.0.102`. Der Release-Tag
+`pyproject.toml` und muss gleich sein. Schema `<upstream>.1xx`, derzeit `2.4.0.103`. Der Release-Tag
 entspricht exakt der Manifest-Version.
 
 ```
